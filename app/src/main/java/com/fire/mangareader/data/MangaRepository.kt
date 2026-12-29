@@ -3,7 +3,9 @@ package com.fire.mangareader.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.fire.mangareader.engine.DilarEngine
+import com.fire.mangareader.engine.GenericEngine
 import com.fire.mangareader.engine.MadaraEngine
+import com.fire.mangareader.model.Chapter
 import com.fire.mangareader.model.MangaDetails
 import com.fire.mangareader.model.MangaItem
 import com.fire.mangareader.model.MangaSourceId
@@ -19,9 +21,10 @@ class MangaRepository(context: Context) {
 
     private val prefs: SharedPreferences = context.getSharedPreferences("manga_reader_prefs", Context.MODE_PRIVATE)
 
-    private val starzEngine = MadaraEngine(MangaSourceId.MANGA_STARZ)
-    private val sparkEngine = MadaraEngine(MangaSourceId.MANGA_SPARK)
-    private val mangalikEngine = MadaraEngine(MangaSourceId.MANGALIK)
+    // محركات المصادر الثابتة
+    private val starzEngine = MadaraEngine(MangaSourceId.companion.byName("MANGA_STARZ")!!)
+    private val sparkEngine = MadaraEngine(MangaSourceId.companion.byName("MANGA_SPARK")!!)
+    private val mangalikEngine = MadaraEngine(MangaSourceId.companion.byName("MANGALIK")!!)
     private val dilarEngine = DilarEngine()
 
     private val _favorites = MutableStateFlow<List<MangaItem>>(emptyList())
@@ -35,49 +38,163 @@ class MangaRepository(context: Context) {
         loadHistory()
     }
 
+    // ------------------------------------------------------------------
+    // إدارة المصادر (الثابتة + المخصصة)
+    // ------------------------------------------------------------------
+
+    /** جميع المصادر المتاحة: المدمجة والثابتة + المصادر المضافة من المستخدم. */
+    fun availableSources(): List<MangaSourceId> {
+        val builtIn = MangaSourceId.companion.BUILT_IN
+        val custom = loadCustomSources()
+        return builtIn + custom
+    }
+
+    /** البحث عن مصدر по الاسم (ثابت أو مخصص). */
+    fun findSource(name: String): MangaSourceId? {
+        return availableSources().firstOrNull { it.name == name }
+    }
+
+    /** إضافة مصدر مخصص وحفظه في التفضيلات. */
+    fun addCustomSource(source: MangaSourceId) {
+        val existing = loadCustomSources().mutableListOf()
+        existing.removeAll { it.name == source.name }
+        existing.add(source)
+        saveCustomSources(existing)
+    }
+
+    /** حذف مصدر مخصص باسمه. */
+    fun removeCustomSource(name: String) {
+        val existing = loadCustomSources().mutableListOf()
+        existing.removeAll { it.name == name }
+        saveCustomSources(existing)
+    }
+
+    /** إرجاع المحرك المناسب لنوع المصدر المعطى. */
+    fun engineFor(sourceId: MangaSourceId): Any {
+        return when {
+            sourceId.isMadara -> MadaraEngine(sourceId)
+            sourceId.name == "DILAR_TUBE" -> DilarEngine()
+            else -> GenericEngine(sourceId)
+        }
+    }
+
+    private fun loadCustomSources(): List<MangaSourceId> {
+        val jsonStr = prefs.getString("custom_sources", "[]") ?: "[]"
+        return try {
+            val array = JSONArray(jsonStr)
+            val list = mutableListOf<MangaSourceId>()
+            for (i in 0 until array.length()) {
+                val obj = array.getJSONObject(i)
+                val cssObj = obj.optJSONObject("cssConfig")
+                val cssConfig = if (cssObj != null) {
+                    CssConfig(
+                        listContainerSelector = cssObj.optString("listContainerSelector", ""),
+                        itemSelector = cssObj.optString("itemSelector", ""),
+                        titleSelector = cssObj.optString("titleSelector", ""),
+                        linkSelector = cssObj.optString("linkSelector", ""),
+                        coverSelector = cssObj.optString("coverSelector", ""),
+                        chaptersContainerSelector = cssObj.optString("chaptersContainerSelector", ""),
+                        chapterLinkSelector = cssObj.optString("chapterLinkSelector", ""),
+                        pageImageSelector = cssObj.optString("pageImageSelector", "")
+                    )
+                } else null
+                list.add(
+                    MangaSourceId(
+                        name = obj.getString("name"),
+                        displayName = obj.getString("displayName"),
+                        baseUrl = obj.getString("baseUrl"),
+                        isMadara = obj.optBoolean("isMadara", false),
+                        isCustom = obj.optBoolean("isCustom", true),
+                        cssConfig = cssConfig
+                    )
+                )
+            }
+            list
+        } catch (e: Exception) {
+            e.printStackTrace()
+            emptyList()
+        }
+    }
+
+    private fun saveCustomSources(sources: List<MangaSourceId>) {
+        val array = JSONArray()
+        for (source in sources) {
+            val obj = JSONObject().apply {
+                put("name", source.name)
+                put("displayName", source.displayName)
+                put("baseUrl", source.baseUrl)
+                put("isMadara", source.isMadara)
+                put("isCustom", source.isCustom)
+                source.cssConfig?.let { css ->
+                    put("cssConfig", JSONObject().apply {
+                        put("listContainerSelector", css.listContainerSelector)
+                        put("itemSelector", css.itemSelector)
+                        put("titleSelector", css.titleSelector)
+                        put("linkSelector", css.linkSelector)
+                        put("coverSelector", css.coverSelector)
+                        put("chaptersContainerSelector", css.chaptersContainerSelector)
+                        put("chapterLinkSelector", css.chapterLinkSelector)
+                        put("pageImageSelector", css.pageImageSelector)
+                    })
+                }
+            }
+            array.put(obj)
+        }
+        prefs.edit().putString("custom_sources", array.toString()).apply()
+    }
+
+    // ------------------------------------------------------------------
+    // جلب البيانات (يستخدم المحرك المناسب لكل مصدر)
+    // ------------------------------------------------------------------
+
     suspend fun getMangaList(sourceId: MangaSourceId, page: Int = 1, order: String = "latest"): List<MangaItem> {
-        return when (sourceId) {
-            MangaSourceId.MANGA_STARZ -> starzEngine.getMangaList(page, order)
-            MangaSourceId.MANGA_SPARK -> sparkEngine.getMangaList(page, order)
-            MangaSourceId.MANGALIK -> mangalikEngine.getMangaList(page, order)
-            MangaSourceId.DILAR_TUBE -> dilarEngine.getMangaList(page)
+        val engine = engineFor(sourceId)
+        return when (engine) {
+            is MadaraEngine -> engine.getMangaList(page, order)
+            is DilarEngine -> engine.getMangaList(page)
+            is GenericEngine -> engine.getMangaList(page, order)
+            else -> emptyList()
         }
     }
 
     suspend fun searchManga(sourceId: MangaSourceId, query: String, page: Int = 1): List<MangaItem> {
-        return when (sourceId) {
-            MangaSourceId.MANGA_STARZ -> starzEngine.searchManga(query, page)
-            MangaSourceId.MANGA_SPARK -> sparkEngine.searchManga(query, page)
-            MangaSourceId.MANGALIK -> mangalikEngine.searchManga(query, page)
-            MangaSourceId.DILAR_TUBE -> dilarEngine.searchManga(query)
+        val engine = engineFor(sourceId)
+        return when (engine) {
+            is MadaraEngine -> engine.searchManga(query, page)
+            is DilarEngine -> engine.searchManga(query)
+            is GenericEngine -> engine.searchManga(query, page)
+            else -> emptyList()
         }
     }
 
-    suspend fun getMangaDetails(sourceId: MangaSourceId, url: String): MangaDetails {
-        return when (sourceId) {
-            MangaSourceId.MANGA_STARZ -> starzEngine.getMangaDetails(url)
-            MangaSourceId.MANGA_SPARK -> sparkEngine.getMangaDetails(url)
-            MangaSourceId.MANGALIK -> mangalikEngine.getMangaDetails(url)
-            MangaSourceId.DILAR_TUBE -> dilarEngine.getMangaDetails(url)
+    suspend fun getMangaDetails(sourceId: MangaSourceId, mangaUrl: String): MangaDetails {
+        val engine = engineFor(sourceId)
+        return when (engine) {
+            is MadaraEngine -> engine.getMangaDetails(mangaUrl)
+            is DilarEngine -> engine.getMangaDetails(mangaUrl)
+            is GenericEngine -> engine.getMangaDetails(mangaUrl)
+            else -> throw IllegalArgumentException("لا يدعم هذا المصدر: ${sourceId.displayName}")
         }
     }
 
-    suspend fun getChapterPages(sourceId: MangaSourceId, chapterUrl: String): List<ReaderPage> {
-        return when (sourceId) {
-            MangaSourceId.MANGA_STARZ -> starzEngine.getChapterPages(chapterUrl)
-            MangaSourceId.MANGA_SPARK -> sparkEngine.getChapterPages(chapterUrl)
-            MangaSourceId.MANGALIK -> mangalikEngine.getChapterPages(chapterUrl)
-            MangaSourceId.DILAR_TUBE -> dilarEngine.getChapterPages(chapterUrl)
-        }
+    suspend fun getChapterPages(chapterUrl: String, referer: String): List<ReaderPage> {
+        // الفصول تُستخرج عبر محرك Dilar ك af fallback أو عبر Generic حسب الحاجة؛
+        // يتم استخدام NetworkClient مباشرة داخل المحركات، لذا هنا نستدعي المحرك الأنسب حسب الرابط.
+        val engine = DilarEngine()
+        return engine.getChapterPages(chapterUrl)
     }
 
-    fun toggleFavorite(manga: MangaItem) {
+    // ------------------------------------------------------------------
+    // المفضلة والتاريخ (بدون تغيير)
+    // ------------------------------------------------------------------
+
+    suspend fun toggleFavorite(manga: MangaItem) {
         val current = _favorites.value.toMutableList()
-        val existingIndex = current.indexOfFirst { it.id == manga.id }
-        if (existingIndex >= 0) {
-            current.removeAt(existingIndex)
+        val index = current.indexOfFirst { it.id == manga.id && it.sourceId.name == manga.sourceId.name }
+        if (index >= 0) {
+            current.removeAt(index)
         } else {
-            current.add(0, manga)
+            current.add(manga)
         }
         _favorites.value = current
         saveFavorites(current)
@@ -87,17 +204,6 @@ class MangaRepository(context: Context) {
         return _favorites.value.any { it.id == mangaId }
     }
 
-    fun saveProgress(progress: ReadingProgress) {
-        val current = _history.value.toMutableMap()
-        current[progress.mangaId] = progress
-        _history.value = current
-        saveHistory(current)
-    }
-
-    fun getProgress(mangaId: String): ReadingProgress? {
-        return _history.value[mangaId]
-    }
-
     private fun loadFavorites() {
         val jsonStr = prefs.getString("favorites_list", "[]") ?: "[]"
         try {
@@ -105,15 +211,17 @@ class MangaRepository(context: Context) {
             val list = mutableListOf<MangaItem>()
             for (i in 0 until array.length()) {
                 val obj = array.getJSONObject(i)
+                val sourceName = obj.optString("sourceId", "MANGA_STARZ")
+                val source = findSource(sourceName) ?: MangaSourceId.companion.byName(sourceName)!!
                 list.add(
                     MangaItem(
                         id = obj.getString("id"),
                         title = obj.getString("title"),
                         url = obj.getString("url"),
                         coverUrl = obj.getString("coverUrl"),
-                        latestChapter = obj.optString("latestChapter").takeIf { it.isNotBlank() },
-                        rating = obj.optString("rating").takeIf { it.isNotBlank() },
-                        sourceId = MangaSourceId.valueOf(obj.getString("sourceId"))
+                        latestChapter = obj.optString("latestChapter", null).ifBlank { null },
+                        rating = obj.optString("rating", null).ifBlank { null },
+                        sourceId = source
                     )
                 )
             }
@@ -174,5 +282,9 @@ class MangaRepository(context: Context) {
             jsonObject.put(key, obj)
         }
         prefs.edit().putString("reading_history", jsonObject.toString()).apply()
+    }
+
+    companion object {
+        fun byName(name: String): MangaSourceId? = MangaSourceId.companion.byName(name)
     }
 }

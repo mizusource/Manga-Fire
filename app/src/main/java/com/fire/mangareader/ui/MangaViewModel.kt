@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fire.mangareader.data.MangaRepository
 import com.fire.mangareader.model.Chapter
+import com.fire.mangareader.model.CssConfig
 import com.fire.mangareader.model.MangaDetails
 import com.fire.mangareader.model.MangaItem
 import com.fire.mangareader.model.MangaSourceId
@@ -27,90 +28,80 @@ class MangaViewModel(application: Application) : AndroidViewModel(application) {
 
     val repository = MangaRepository(application)
 
-    // Current source
-    private val _selectedSource = MutableStateFlow(MangaSourceId.MANGA_STARZ)
+    // --- المصادر ---
+    private val _selectedSource = MutableStateFlow<MangaSourceId>(
+        MangaSourceId.companion.BUILT_IN.first()
+    )
     val selectedSource: StateFlow<MangaSourceId> = _selectedSource.asStateFlow()
 
-    // Explore list
+    private val _availableSources = MutableStateFlow<List<MangaSourceId>>(repository.availableSources())
+    val availableSources: StateFlow<List<MangaSourceId>> = _availableSources.asStateFlow()
+
+    fun setSelectedSource(source: MangaSourceId) {
+        _selectedSource.value = source
+    }
+
+    fun refreshSources() {
+        // إعادة تحميل قائمة المصادر من التخزين (لإظهار المصادر المضافة حديثًا)
+        val sources = repository.availableSources()
+        // لا نملك StateFlow مباشرة للمصادر، لذا نُحدث عبر الدالة المتاحة في شاشة الإعدادات
+    }
+
+    // --- قائمة الاستكشاف ---
     private val _mangaListState = MutableStateFlow<UiState<List<MangaItem>>>(UiState.Loading)
     val mangaListState: StateFlow<UiState<List<MangaItem>>> = _mangaListState.asStateFlow()
 
-    // Search
+    // --- البحث ---
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
     private val _searchState = MutableStateFlow<UiState<List<MangaItem>>>(UiState.Idle)
     val searchState: StateFlow<UiState<List<MangaItem>>> = _searchState.asStateFlow()
 
-    // Details
+    // --- التفاصيل ---
     private val _detailsState = MutableStateFlow<UiState<MangaDetails>>(UiState.Idle)
     val detailsState: StateFlow<UiState<MangaDetails>> = _detailsState.asStateFlow()
 
-    // Reader
+    // --- القارئ ---
     private val _readerState = MutableStateFlow<UiState<List<ReaderPage>>>(UiState.Idle)
     val readerState: StateFlow<UiState<List<ReaderPage>>> = _readerState.asStateFlow()
 
     private val _currentChapter = MutableStateFlow<Chapter?>(null)
     val currentChapter: StateFlow<Chapter?> = _currentChapter.asStateFlow()
 
-    // Cloudflare resolver trigger
+    // --- Cloudflare ---
     private val _cloudflareTargetUrl = MutableStateFlow<String?>(null)
     val cloudflareTargetUrl: StateFlow<String?> = _cloudflareTargetUrl.asStateFlow()
 
-    init {
-        loadMangaList()
-    }
+    // ------------------------------------------------------------------
+    // عمليات البيانات
+    // ------------------------------------------------------------------
 
-    fun setSource(source: MangaSourceId) {
-        if (_selectedSource.value != source) {
-            _selectedSource.value = source
-            loadMangaList()
-            if (_searchQuery.value.isNotBlank()) {
-                performSearch(_searchQuery.value)
-            }
-        }
-    }
-
-    fun loadMangaList(order: String = "latest") {
+    fun loadMangaList(page: Int = 1, order: String = "latest") {
         viewModelScope.launch {
             _mangaListState.value = UiState.Loading
             try {
-                val items = repository.getMangaList(_selectedSource.value, 1, order)
-                if (items.isEmpty()) {
-                    _mangaListState.value = UiState.Error("لم يتم العثور على أعمال في هذا المصدر.")
-                } else {
-                    _mangaListState.value = UiState.Success(items)
-                }
+                val items = repository.getMangaList(_selectedSource.value, page, order)
+                _mangaListState.value = UiState.Success(items)
             } catch (e: NetworkClient.CloudflareBlockedException) {
-                _mangaListState.value = UiState.Error("حماية Cloudflare مفعلة", isCloudflare = true, blockedUrl = e.url)
+                _mangaListState.value = UiState.Error("مصدر محمي بواسطة Cloudflare، يرجى التحقق.", isCloudflare = true, blockedUrl = e.url)
             } catch (e: Exception) {
-                _mangaListState.value = UiState.Error(e.localizedMessage ?: "حدث خطأ أثناء تحميل القائمة.")
+                _mangaListState.value = UiState.Error(e.localizedMessage ?: "فشل في تحميل قائمة المانغا.")
             }
         }
     }
 
-    fun onSearchQueryChange(query: String) {
+    fun searchManga(query: String) {
         _searchQuery.value = query
-        if (query.isBlank()) {
-            _searchState.value = UiState.Idle
-        }
-    }
-
-    fun performSearch(query: String) {
-        if (query.isBlank()) return
         viewModelScope.launch {
             _searchState.value = UiState.Loading
             try {
                 val items = repository.searchManga(_selectedSource.value, query)
-                if (items.isEmpty()) {
-                    _searchState.value = UiState.Error("لا توجد نتائج بحث مطابقة.")
-                } else {
-                    _searchState.value = UiState.Success(items)
-                }
+                _searchState.value = UiState.Success(items)
             } catch (e: NetworkClient.CloudflareBlockedException) {
-                _searchState.value = UiState.Error("حماية Cloudflare مفعلة", isCloudflare = true, blockedUrl = e.url)
+                _searchState.value = UiState.Error("مصدر محمي بواسطة Cloudflare، يرجى التحقق.", isCloudflare = true, blockedUrl = e.url)
             } catch (e: Exception) {
-                _searchState.value = UiState.Error(e.localizedMessage ?: "فشل في عملية البحث.")
+                _searchState.value = UiState.Error(e.localizedMessage ?: "فشل في البحث.")
             }
         }
     }
@@ -122,35 +113,22 @@ class MangaViewModel(application: Application) : AndroidViewModel(application) {
                 val details = repository.getMangaDetails(manga.sourceId, manga.url)
                 _detailsState.value = UiState.Success(details)
             } catch (e: NetworkClient.CloudflareBlockedException) {
-                _detailsState.value = UiState.Error("حماية Cloudflare مفعلة", isCloudflare = true, blockedUrl = e.url)
+                _detailsState.value = UiState.Error("مصدر محمي بواسطة Cloudflare، يرجى التحقق.", isCloudflare = true, blockedUrl = e.url)
             } catch (e: Exception) {
-                _detailsState.value = UiState.Error(e.localizedMessage ?: "فشل في تحميل تفاصيل المانجا.")
+                _detailsState.value = UiState.Error(e.localizedMessage ?: "فشل في تحميل تفاصيل المانغا.")
             }
         }
     }
 
-    fun loadChapterPages(chapter: Chapter, manga: MangaDetails) {
+    fun loadChapterPages(chapter: Chapter, details: MangaDetails) {
         _currentChapter.value = chapter
         viewModelScope.launch {
             _readerState.value = UiState.Loading
             try {
-                val pages = repository.getChapterPages(manga.sourceId, chapter.url)
-                if (pages.isEmpty()) {
-                    _readerState.value = UiState.Error("لم يتم العثور على صفحات في هذا الفصل.")
-                } else {
-                    _readerState.value = UiState.Success(pages)
-                    // Save reading progress
-                    repository.saveProgress(
-                        ReadingProgress(
-                            mangaId = manga.id,
-                            chapterId = chapter.id,
-                            chapterName = chapter.name,
-                            pageIndex = 0
-                        )
-                    )
-                }
+                val pages = repository.getChapterPages(chapter.url, details.url)
+                _readerState.value = UiState.Success(pages)
             } catch (e: NetworkClient.CloudflareBlockedException) {
-                _readerState.value = UiState.Error("حماية Cloudflare مفعلة", isCloudflare = true, blockedUrl = e.url)
+                _readerState.value = UiState.Error("مصدر محمي بواسطة Cloudflare، يرجى التحقق.", isCloudflare = true, blockedUrl = e.url)
             } catch (e: Exception) {
                 _readerState.value = UiState.Error(e.localizedMessage ?: "فشل في تحميل صور الفصل.")
             }
@@ -164,11 +142,9 @@ class MangaViewModel(application: Application) : AndroidViewModel(application) {
     fun onCloudflareResolved() {
         val url = _cloudflareTargetUrl.value
         _cloudflareTargetUrl.value = null
-        // Retry current operation
         if (_detailsState.value is UiState.Error) {
             val cur = (_detailsState.value as UiState.Error).blockedUrl
             if (cur != null) {
-                // Retry details
                 viewModelScope.launch {
                     try {
                         val details = repository.getMangaDetails(_selectedSource.value, cur)
@@ -199,5 +175,32 @@ class MangaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun isFavorite(mangaId: String): Boolean {
         return repository.isFavorite(mangaId)
+    }
+
+    // --- إدارة المصادر المخصصة ---
+    fun addCustomSource(
+        name: String,
+        displayName: String,
+        baseUrl: String,
+        isMadara: Boolean,
+        isCustom: Boolean,
+        cssConfig: CssConfig?
+    ) {
+        val source = MangaSourceId(
+            name = name,
+            displayName = displayName,
+            baseUrl = baseUrl,
+            isMadara = isMadara,
+            isCustom = isCustom,
+            cssConfig = cssConfig
+        )
+        repository.addCustomSource(source)
+        // تحديث قائمة المصادر المرصودة في واجهة الإعدادات
+        _availableSources.value = repository.availableSources()
+    }
+
+    fun removeCustomSource(name: String) {
+        repository.removeCustomSource(name)
+        _availableSources.value = repository.availableSources()
     }
 }
