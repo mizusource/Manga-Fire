@@ -22,22 +22,29 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          sdk-info: true
-          license: '849868888'
 
-      - name: Accept Android SDK licenses
-        if: always()
+      - name: Accept SDK licenses
         run: |
-          echo "y" | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses 2>&1 || true
-          echo "y" | $ANDROID_SDK_ROOT/platform-tools/bin/sdkmanager --licenses 2>&1 || true
+          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Install build tools
+      - name: Install Android platforms and build tools
         run: |
-          $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" 2>&1 || true
+          # The 'tools' package was removed in newer SDK versions
+          # Install platforms and build-tools directly
+          $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools" 2>&1 | tail -5 || true
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: manga-fire-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 30
 
       - name: Decode Keystore from Base64
         env:
