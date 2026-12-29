@@ -41,16 +41,15 @@ jobs:
 
       - name: Decode Keystore from Base64
         env:
-          KEY_STORE_BASE64: ${{ secrets.KEY_STORE }}
+          KEY_STORE: ${{ secrets.KEY_STORE_PASSWORD }}
           ALIAS: ${{ secrets.ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "$KEY_STORE_BASE64" | base64 --decode > app/keystore.jks
+          echo "$KEY_STORE" | base64 --decode > app/keystore.jks
 
       - name: Build Release APK (Signed)
         env:
           KEY_STORE_PATH: app/keystore.jks
-          KEY_ALIAS: ${{ env.ALIAS }}
+          KEY_ALIAS: ${{ secrets.ALIAS }}
           KEY_STORE_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
