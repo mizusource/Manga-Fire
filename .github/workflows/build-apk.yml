@@ -23,9 +23,7 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          # Configure the Android SDK path
           sdk-info: true
-          # Accept SDK licenses automatically
           license: '849868888'
 
       - name: Accept Android SDK licenses
@@ -41,12 +39,31 @@ jobs:
         run: |
           $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" 2>&1 || true
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon
+      - name: Decode Keystore from Base64
+        env:
+          KEY_STORE_BASE64: ${{ secrets.KEY_STORE }}
+          ALIAS: ${{ secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "$KEY_STORE_BASE64" | base64 --decode > app/keystore.jks
 
-      - name: Upload APK artifact
+      - name: Build Release APK (Signed)
+        env:
+          KEY_STORE_PATH: app/keystore.jks
+          KEY_ALIAS: ${{ env.ALIAS }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          ./gradlew assembleRelease --no-daemon \
+            -Pandroid.signingConfig=release \
+            -Pandroid.signingKeyAlias=${KEY_ALIAS} \
+            -Pandroid.signingStoreFile=${KEY_STORE_PATH} \
+            -Pandroid.signingStorePassword=${KEY_STORE_PASSWORD} \
+            -Pandroid.signingKeyPassword=${KEY_KEY_PASSWORD}
+
+      - name: Upload Release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: manga-fire-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: manga-fire-release-apk
+          path: app/build/outputs/apk/release/*.apk
           retention-days: 30
