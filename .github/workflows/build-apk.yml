@@ -22,12 +22,27 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # Configure the Android SDK path
+          sdk-info: true
+          # Accept SDK licenses automatically
+          license: '849868888'
+
+      - name: Accept Android SDK licenses
+        if: always()
+        run: |
+          echo "y" | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses 2>&1 || true
+          echo "y" | $ANDROID_SDK_ROOT/platform-tools/bin/sdkmanager --licenses 2>&1 || true
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Install build tools
+        run: |
+          $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" 2>&1 || true
+
       - name: Build Debug APK
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
