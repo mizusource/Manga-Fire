@@ -24,40 +24,29 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Accept SDK licenses
+        if: always()
         run: |
           yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
+          yes | $ANDROID_SDK_ROOT/platform-tools/bin/sdkmanager --licenses > /dev/null 2>&1 || true
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Install Android platforms and build tools
+      - name: Install build tools
         run: |
-          # The 'tools' package was removed in newer SDK versions
-          # Install platforms and build-tools directly
           $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools" 2>&1 | tail -5 || true
-
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon
-
-      - name: Upload Debug APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: manga-fire-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          retention-days: 30
 
       - name: Decode Keystore from Base64
         env:
-          KEY_STORE: ${{ secrets.KEY_STORE_PASSWORD }}
-          ALIAS: ${{ secrets.ALIAS }}
+          SIGNING_KEY_B64: ${{ secrets.SIGNING_KEY }}
         run: |
-          echo "$KEY_STORE" | base64 --decode > app/keystore.jks
+          echo "$SIGNING_KEY_B64" | tr -d '[:space:]' | base64 --decode > keystore.jks
 
-      - name: Build Release APK (Signed)
+      - name: Build Release APK (Gradle with signing)
         env:
-          KEY_STORE_PATH: app/keystore.jks
+          KEY_STORE_PATH: ./keystore.jks
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ALIAS }}
-          KEY_STORE_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           ./gradlew assembleRelease --no-daemon \
@@ -67,7 +56,34 @@ jobs:
             -Pandroid.signingStorePassword=${KEY_STORE_PASSWORD} \
             -Pandroid.signingKeyPassword=${KEY_KEY_PASSWORD}
 
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: manga-fire-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 30
+
+      - name: Build Release APK (Alternative - if Gradle signing fails)
+        if: failure()
+        run: |
+          echo "Gradle signing failed, attempting manual signing with apksigner"
+
+      - name: Sign APK with apksigner (Fallback)
+        if: failure()
+        env:
+          KEY_STORE: ${{ secrets.SIGNING_KEY }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          ALIAS: ${{ secrets.ALIAS }}
+        run: |
+          echo "$KEY_STORE" | base64 --decode > keystore.jks
+          BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | tail -1)
+          APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
+          $BUILD_TOOLS/zipalign -v -p 4 "$APK_PATH" app-aligned.apk
+          $BUILD_TOOLS/apksigner sign --ks keystore.jks --ks-pass env:KEY_STORE_PASSWORD --ks-key-alias "$ALIAS" --key-pass env:KEY_PASSWORD --out app-release-signed.apk app-aligned.apk
+
       - name: Upload Release APK artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: manga-fire-release-apk

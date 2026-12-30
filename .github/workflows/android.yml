@@ -37,28 +37,39 @@ jobs:
           # Install platforms and build-tools (the 'tools' package was removed in newer SDK versions)
           $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools" 2>&1 | tail -5 || true
 
-      - name: Build Release APK
-        run: ./gradlew assembleRelease --no-daemon
-
       - name: Decode Keystore from Base64
         env:
-          KEY_STORE: ${{ secrets.KEY_STORE_PASSWORD }}
+          SIGNING_KEY_B64: ${{ secrets.SIGNING_KEY }}
         run: |
-          echo "$KEY_STORE" | base64 --decode > keystore.jks
+          echo "$SIGNING_KEY_B64" | tr -d '[:space:]' | base64 --decode > keystore.jks
 
-      - name: Sign APK (apksigner)
-        env:
-          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          ALIAS: ${{ secrets.ALIAS }}
-        run: |
-          BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | tail -1)
-          APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
-          $BUILD_TOOLS/zipalign -v -p 4 "$APK_PATH" app-aligned.apk
-          $BUILD_TOOLS/apksigner sign --ks keystore.jks --ks-pass env:KEY_STORE_PASSWORD --ks-key-alias "$ALIAS" --key-pass env:KEY_PASSWORD --out app-release-signed.apk app-aligned.apk
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --no-daemon
 
-      - name: Upload Signed APK Artifact
+      - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MangaFire-Release-APK
-          path: app-release-signed.apk
+          name: manga-fire-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 30
+
+      - name: Build Release APK (Gradle with signing)
+        env:
+          KEY_STORE_PATH: ./keystore.jks
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ALIAS }}
+          KEY_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          ./gradlew assembleRelease --no-daemon \
+            -Pandroid.signingConfig=release \
+            -Pandroid.signingKeyAlias=${KEY_ALIAS} \
+            -Pandroid.signingStoreFile=${KEY_STORE_PATH} \
+            -Pandroid.signingStorePassword=${KEY_STORE_PASSWORD} \
+            -Pandroid.signingKeyPassword=${KEY_KEY_PASSWORD}
+
+      - name: Upload Release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: manga-fire-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          retention-days: 30
