@@ -22,6 +22,11 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 12266719
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: true
+          packages: platform-tools
 
       - name: Accept SDK licenses
         if: always()
@@ -32,8 +37,10 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Install build tools
+      - name: Install Build Tools and Platform
         run: |
+          # The 'tools' package was removed in newer SDK versions
+          # Install platforms and build-tools directly
           $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools" 2>&1 | tail -5 || true
 
       - name: Decode Keystore from Base64
@@ -79,8 +86,9 @@ jobs:
           echo "$KEY_STORE" | base64 --decode > keystore.jks
           BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | tail -1)
           APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
-          $BUILD_TOOLS/zipalign -v -p 4 "$APK_PATH" app-aligned.apk
-          $BUILD_TOOLS/apksigner sign --ks keystore.jks --ks-pass env:KEY_STORE_PASSWORD --ks-key-alias "$ALIAS" --key-pass env:KEY_PASSWORD --out app-release-signed.apk app-aligned.apk
+          test -n "$APK_PATH"
+          "$BUILD_TOOLS/zipalign" -v -p 4 "$APK_PATH" app-aligned.apk
+          "$BUILD_TOOLS/apksigner" sign --ks keystore.jks --ks-pass env:KEY_STORE_PASSWORD --ks-key-alias "$ALIAS" --key-pass env:KEY_PASSWORD --out app-release-signed.apk app-aligned.apk
 
       - name: Upload Release APK artifact
         if: always()

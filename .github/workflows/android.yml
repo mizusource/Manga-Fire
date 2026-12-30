@@ -23,6 +23,11 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 12266719
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: true
+          packages: platform-tools
 
       - name: Accept SDK licenses
         run: |
@@ -34,7 +39,8 @@ jobs:
 
       - name: Install Build Tools and Platform
         run: |
-          # Install platforms and build-tools (the 'tools' package was removed in newer SDK versions)
+          # The 'tools' package was removed in newer SDK versions
+          # Install platforms and build-tools directly
           $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools" 2>&1 | tail -5 || true
 
       - name: Decode Keystore from Base64
