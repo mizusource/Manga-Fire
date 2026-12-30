@@ -42,32 +42,36 @@ data class MangaSourceId(
     /** المعرّف usato ككي في SharedPreferences للتقدم والمفضلة. */
     val sourceKey: String get = if (isCustom) "custom:$name" else name
 
+    /** جميع المصادر الثابتة المدمجة في التطبيق. */
     companion object {
-        /** المصادر الثابتة المدمجة في التطبيق. */
         val BUILT_IN: List<MangaSourceId> = listOf(
             MangaSourceId(
                 name = "MANGA_STARZ",
                 displayName = "Manga Starz",
                 baseUrl = "https://manga-starz.net",
-                isMadara = true
+                isMadara = true,
+                isCustom = false
             ),
             MangaSourceId(
                 name = "MANGA_SPARK",
                 displayName = "Manga Spark",
                 baseUrl = "https://manga-spark.net",
-                isMadara = true
+                isMadara = true,
+                isCustom = false
             ),
             MangaSourceId(
                 name = "MANGALIK",
                 displayName = "Mangalik",
                 baseUrl = "https://mangalik.net",
-                isMadara = true
+                isMadara = true,
+                isCustom = false
             ),
             MangaSourceId(
                 name = "DILAR_TUBE",
                 displayName = "Dilar Tube",
                 baseUrl = "https://dilar.tube",
-                isMadara = false
+                isMadara = false,
+                isCustom = false
             )
         )
 

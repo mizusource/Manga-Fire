@@ -21,10 +21,10 @@ class MangaRepository(context: Context) {
 
     private val prefs: SharedPreferences = context.getSharedPreferences("manga_reader_prefs", Context.MODE_PRIVATE)
 
-    // محركات المصادر الثابتة
-    private val starzEngine = MadaraEngine(MangaSourceId.companion.byName("MANGA_STARZ")!!)
-    private val sparkEngine = MadaraEngine(MangaSourceId.companion.byName("MANGA_SPARK")!!)
-    private val mangalikEngine = MadaraEngine(MangaSourceId.companion.byName("MANGALIK")!!)
+    // محركات المصادر الثابتة - باستخدام BUILT_IN من companion object
+    private val starzEngine = MadaraEngine(MangaSourceId.BUILT_IN.first()!!)
+    private val sparkEngine = MadaraEngine(MangaSourceId.BUILT_IN.drop(1).first()!!)
+    private val mangalikEngine = MadaraEngine(MangaSourceId.BUILT_IN.drop(2).first()!!)
     private val dilarEngine = DilarEngine()
 
     private val _favorites = MutableStateFlow<List<MangaItem>>(emptyList())
@@ -42,9 +42,9 @@ class MangaRepository(context: Context) {
     // إدارة المصادر (الثابتة + المخصصة)
     // ------------------------------------------------------------------
 
-    /** جميع المصادر المتاحة: المدمجة والثابتة + المصادر المضافة من المستخدم. */
+    /** جميع المصادر المتاحة: المدمجة ثابتين + المصادر المضافة من المستخدم. */
     fun availableSources(): List<MangaSourceId> {
-        val builtIn = MangaSourceId.companion.BUILT_IN
+        val builtIn = MangaSourceId.BUILT_IN
         val custom = loadCustomSources()
         return builtIn + custom
     }
@@ -178,8 +178,6 @@ class MangaRepository(context: Context) {
     }
 
     suspend fun getChapterPages(chapterUrl: String, referer: String): List<ReaderPage> {
-        // الفصول تُستخرج عبر محرك Dilar ك af fallback أو عبر Generic حسب الحاجة؛
-        // يتم استخدام NetworkClient مباشرة داخل المحركات، لذا هنا نستدعي المحرك الأنسب حسب الرابط.
         val engine = DilarEngine()
         return engine.getChapterPages(chapterUrl)
     }
@@ -212,7 +210,7 @@ class MangaRepository(context: Context) {
             for (i in 0 until array.length()) {
                 val obj = array.getJSONObject(i)
                 val sourceName = obj.optString("sourceId", "MANGA_STARZ")
-                val source = findSource(sourceName) ?: MangaSourceId.companion.byName(sourceName)!!
+                val source = findSource(sourceName) ?: MangaSourceId.BUILT_IN.first()!!
                 list.add(
                     MangaItem(
                         id = obj.getString("id"),
@@ -285,6 +283,6 @@ class MangaRepository(context: Context) {
     }
 
     companion object {
-        fun byName(name: String): MangaSourceId? = MangaSourceId.companion.byName(name)
+        fun byName(name: String): MangaSourceId? = MangaSourceId.BUILT_IN.find { it.name == name }
     }
 }
