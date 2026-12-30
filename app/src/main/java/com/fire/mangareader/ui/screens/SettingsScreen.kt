@@ -17,14 +17,16 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.runtime.BroadcastChannel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -49,7 +51,7 @@ fun SettingsScreen(
     val sources by viewModel.availableSources.collectAsState()
     val selectedSource by viewModel.selectedSource.collectAsState()
 
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = androidx.compose.foundation.Arrangement.spacedBy(12.dp)) {
         // Header
         Card(
             modifier = Modifier
@@ -67,13 +69,13 @@ fun SettingsScreen(
                 Text(
                     text = "الإعدادات",
                     style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.primary
                 )
                 IconButton(onClick = onBack) {
                     Icon(
-                        imageVector = Icons.Default.ArrowBack,
+                        imageVector = androidx.compose.material.icons.filled.ArrowBack,
                         contentDescription = "العودة",
-                        tint = TextSecondary
+                        tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -90,41 +92,37 @@ fun SettingsScreen(
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = androidx.compose.foundation.Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = "اختر مصدر المانغا",
                     style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
-                    modifier = Modifier.padding(bottom = 4.dp)
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                    modifier = androidx.compose.ui.Modifier.padding(bottom = 4.dp)
                 )
 
                 if (sources.isEmpty()) {
                     Text(
                         text = "لا توجد مصادر متاحة",
-                        color = TextTertiary,
-                        modifier = Modifier.padding(8.dp)
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    // Simple list of sources - click to select
-                    // Note: In a full app, this would be a proper list with click handlers
-                    // For now, just show the first source info
-                    val source = sources.firstOrNull {}
-                    if (source != null) {
-                        Column {
-                            Text(
-                                text = source.displayName,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = TextPrimary,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
-                            )
-                            Text(
-                                text = source.baseUrl,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextTertiary,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                            )
+                    Column {
+                        for (source in sources) {
+                            Box(
+                                modifier = Modifier
+                                    .clickable { onSourceChanged(source) }
+                                    .fillMaxWidth()
+                                    .padding(bottom = 4.dp),
+                                contentAlignment = androidx.compose.ui.Alignment.Center
+                            ) {
+                                Text(
+                                    text = source.displayName,
+                                    style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
+                                    color = if (selectedSource.name == source.name) PrimaryRed else androidx.compose.material3.MaterialTheme.colorScheme.secondary,
+                                    fontWeight = if (selectedSource.name == source.name) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal
+                                )
+                            }
                         }
                     }
                 }
@@ -144,17 +142,17 @@ fun SettingsScreen(
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = androidx.compose.foundation.Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     text = "المؤلف: mizusource",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextTertiary
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = "الإصدار: 1.0",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextTertiary
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

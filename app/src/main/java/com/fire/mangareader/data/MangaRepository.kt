@@ -56,7 +56,7 @@ class MangaRepository(context: Context) {
 
     /** إضافة مصدر مخصص وحفظه في التفضيلات. */
     fun addCustomSource(source: MangaSourceId) {
-        val existing = loadCustomSources().mutableListOf()
+        val existing = loadCustomSources().toMutableList()
         existing.removeAll { it.name == source.name }
         existing.add(source)
         saveCustomSources(existing)
@@ -64,7 +64,7 @@ class MangaRepository(context: Context) {
 
     /** حذف مصدر مخصص باسمه. */
     fun removeCustomSource(name: String) {
-        val existing = loadCustomSources().mutableListOf()
+        val existing = loadCustomSources().toMutableList()
         existing.removeAll { it.name == name }
         saveCustomSources(existing)
     }
@@ -186,7 +186,7 @@ class MangaRepository(context: Context) {
     // المفضلة والتاريخ (بدون تغيير)
     // ------------------------------------------------------------------
 
-    suspend fun toggleFavorite(manga: MangaItem) {
+    fun toggleFavorite(manga: MangaItem) {
         val current = _favorites.value.toMutableList()
         val index = current.indexOfFirst { it.id == manga.id && it.sourceId.name == manga.sourceId.name }
         if (index >= 0) {

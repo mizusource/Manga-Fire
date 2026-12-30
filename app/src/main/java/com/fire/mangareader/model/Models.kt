@@ -19,7 +19,7 @@ data class CssConfig(
     val chaptersContainerSelector: String = "",
     /** منتقي رابط الفصل الواحد */
     val chapterLinkSelector: String = "",
-    /** منتقي صور صفحات الفصل في صفحة القارئ */
+    /** منتقي صور_pages الفصل في صفحة القارئ */
     val pageImageSelector: String = ""
 )
 
@@ -40,10 +40,8 @@ data class MangaSourceId(
     val cssConfig: CssConfig? = null
 ) {
     /** المعرّف usato ككي في SharedPreferences للتقدم والمفضلة. */
-    val sourceKey: String get = if (isCustom) "custom:$name" else name
-
-    /** جميع المصادر الثابتة المدمجة في التطبيق. */
     companion object {
+        /** جميع المصادر الثابتة المدمجة في التطبيق. */
         val BUILT_IN: List<MangaSourceId> = listOf(
             MangaSourceId(
                 name = "MANGA_STARZ",
@@ -78,6 +76,10 @@ data class MangaSourceId(
         /** البحث عن مصدر ثابت باسمه. */
         fun byName(name: String): MangaSourceId? = BUILT_IN.find { it.name == name }
     }
+
+    /** خاصية الـ sourceKey - unique key في SharedPreferences */
+    val sourceKey: String
+        get() = if (isCustom) "custom:$name" else name
 }
 
 data class MangaItem(
